@@ -1,0 +1,987 @@
+<!doctype html>
+<html lang="zh-TW">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>早安早午餐店 POS 收銀系統</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link
+      href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;500;700;900&display=swap"
+      rel="stylesheet"
+    />
+    <style>
+      :root {
+        --primary: #ff6b35;
+        --secondary: #2ec4b6;
+        --dark: #2b2d42;
+        --light: #f8f9fa;
+      }
+      body {
+        font-family: "Noto Serif TC", sans-serif;
+        background-color: var(--light);
+        color: var(--dark);
+        user-select: none;
+      }
+      ::-webkit-scrollbar {
+        width: 6px;
+        height: 6px;
+      }
+      ::-webkit-scrollbar-track {
+        background: transparent;
+      }
+      ::-webkit-scrollbar-thumb {
+        background: #cbd5e1;
+        border-radius: 9999px;
+      }
+      .menu-card {
+        transition:
+          transform 0.1s ease,
+          box-shadow 0.15s ease;
+      }
+      .menu-card:active {
+        transform: scale(0.95);
+        background-color: #fff5f0;
+        border-color: var(--primary);
+      }
+
+      /* 感熱紙列印專用樣式 (58mm 排版) */
+      #receipt-print-area {
+        display: none;
+      }
+      @media print {
+        body * {
+          visibility: hidden;
+        }
+        #receipt-print-area,
+        #receipt-print-area * {
+          visibility: visible;
+        }
+        #receipt-print-area {
+          display: block;
+          position: absolute;
+          left: 0;
+          top: 0;
+          width: 58mm; /* 80mm 感熱紙可改為 76mm */
+          font-family: "Courier New", "Noto Sans TC", monospace;
+          font-size: 12px;
+          color: #000;
+          background: #fff;
+          padding: 2mm;
+          line-height: 1.4;
+        }
+        .receipt-center {
+          text-align: center;
+        }
+        .receipt-line {
+          border-top: 1px dashed #000;
+          margin: 6px 0;
+        }
+        .receipt-row {
+          display: flex;
+          justify-content: space-between;
+          margin: 3px 0;
+        }
+        .receipt-sub {
+          font-size: 10px;
+          color: #333;
+          margin-left: 6px;
+          margin-bottom: 4px;
+        }
+        .receipt-total {
+          font-size: 16px;
+          font-weight: bold;
+          margin-top: 6px;
+        }
+        .receipt-tag {
+          display: inline-block;
+          border: 1.5px solid #000;
+          padding: 1px 6px;
+          font-weight: bold;
+          font-size: 13px;
+          margin-bottom: 4px;
+        }
+        @page {
+          margin: 0;
+        }
+      }
+    </style>
+  </head>
+  <body class="h-screen w-screen overflow-hidden flex flex-col md:flex-row">
+    <!-- 左側：菜單與統計區 -->
+    <div
+      class="w-full md:w-[65%] h-[60%] md:h-full flex flex-col p-4 md:p-6 border-b-2 md:border-b-0 md:border-r-2 border-slate-200 bg-slate-50"
+    >
+      <header class="flex flex-wrap justify-between items-center gap-2.5 mb-4">
+        <div class="flex items-center gap-2">
+          <span class="text-3xl">☀️</span>
+          <div>
+            <h1
+              class="text-xl md:text-2xl font-black tracking-tight text-[#2b2d42]"
+            >
+              早安早午餐店 POS
+            </h1>
+            <p class="text-xs text-slate-500 hidden sm:block">
+              點擊左側餐點加入明細，支援 58mm 感熱紙出單
+            </p>
+          </div>
+        </div>
+
+        <div class="flex flex-wrap items-center gap-2">
+          <button
+            onclick="openStockModal()"
+            class="bg-sky-50 hover:bg-sky-100 text-sky-900 border border-sky-300 px-3 py-2 rounded-xl font-bold text-xs md:text-sm shadow-xs flex items-center gap-1.5 cursor-pointer transition"
+          >
+            <span>❄️</span>
+            <span>進貨/冷凍冷藏登錄</span>
+          </button>
+
+          <button
+            onclick="openHistoryModal()"
+            class="bg-white hover:bg-amber-50 text-[#2b2d42] border border-slate-300 px-3 py-2 rounded-xl font-bold text-xs md:text-sm shadow-xs flex items-center gap-1.5 cursor-pointer transition"
+          >
+            <span>📜</span>
+            <span>歷史訂單</span>
+          </button>
+
+          <button
+            onclick="openAdminModal()"
+            class="bg-white hover:bg-slate-100 text-[#2b2d42] border border-slate-300 px-3 py-2 rounded-xl font-bold text-xs md:text-sm shadow-xs flex items-center gap-1.5 cursor-pointer transition"
+          >
+            <span>⚙️</span>
+            <span>菜單管理</span>
+          </button>
+
+          <div
+            class="bg-[#2b2d42] text-white px-3.5 py-1.5 rounded-xl shadow-md flex items-center gap-3.5"
+          >
+            <div class="flex flex-col">
+              <span class="text-[10px] text-slate-300">有效單數</span>
+              <span
+                class="text-base md:text-lg font-bold text-[#ffd166] leading-tight"
+                id="order-count"
+                >0</span
+              >
+            </div>
+            <div class="h-6 w-[1px] bg-slate-600"></div>
+            <div class="flex flex-col">
+              <span class="text-[10px] text-slate-300">今日營業額</span>
+              <span
+                class="text-base md:text-lg font-bold text-[#2ec4b6] leading-tight"
+                >$<span id="total-revenue">0</span></span
+              >
+            </div>
+          </div>
+        </div>
+      </header>
+
+      <nav
+        class="flex gap-2 overflow-x-auto pb-2 mb-3 shrink-0"
+        id="category-tabs"
+      ></nav>
+
+      <main class="flex-1 overflow-y-auto pr-1 pb-4">
+        <div
+          class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-3"
+          id="menu-grid"
+        ></div>
+      </main>
+    </div>
+
+    <!-- 右側：點餐明細與結帳區 -->
+    <aside
+      class="w-full md:w-[35%] h-[40%] md:h-full bg-white flex flex-col p-4 md:p-6 shadow-xl z-10"
+    >
+      <div
+        class="flex justify-between items-center border-b-2 border-[#2b2d42] pb-3 mb-3 shrink-0"
+      >
+        <div class="flex items-center gap-2">
+          <span class="text-lg font-extrabold text-[#2b2d42]">點餐明細</span>
+          <span
+            class="text-xs bg-slate-100 text-slate-600 px-2 py-0.5 rounded-full font-bold"
+            id="cart-item-count"
+            >0 項</span
+          >
+        </div>
+        <div
+          class="bg-[#fff0eb] text-[#ff6b35] px-3 py-1 rounded-lg font-black text-base border border-[#ff6b35]/20"
+        >
+          單號 #<span id="next-order-num">1</span>
+        </div>
+      </div>
+
+      <div class="flex-1 overflow-y-auto pr-1 space-y-2" id="cart-list"></div>
+
+      <div class="border-t-2 border-[#2b2d42] pt-3 mt-2 shrink-0">
+        <div class="flex justify-between items-baseline mb-3">
+          <span class="text-base md:text-lg font-bold text-slate-600"
+            >總計金額</span
+          >
+          <span class="text-2xl md:text-3xl font-black text-[#ff6b35]"
+            >$<span id="cart-total">0</span></span
+          >
+        </div>
+
+        <div class="grid grid-cols-3 gap-2.5 mb-2.5">
+          <button
+            onclick="clearCart()"
+            class="col-span-1 py-3 px-2 bg-rose-500 hover:bg-rose-600 active:scale-95 text-white font-bold rounded-xl transition shadow-sm text-sm md:text-base cursor-pointer"
+          >
+            清空
+          </button>
+          <button
+            onclick="checkout()"
+            class="col-span-2 py-3 px-4 bg-[#2ec4b6] hover:bg-[#24a89c] active:scale-95 text-white font-extrabold rounded-xl transition shadow-md text-base md:text-lg flex items-center justify-center gap-2 cursor-pointer"
+          >
+            <span>結帳並列印</span>
+          </button>
+        </div>
+
+        <button
+          onclick="openResetModal()"
+          class="w-full py-2 px-3 bg-slate-100 hover:bg-slate-200 text-slate-600 font-bold rounded-lg transition text-xs md:text-sm flex items-center justify-center gap-1.5 cursor-pointer"
+        >
+          <span>📊 結算並歸零今日營業額</span>
+        </button>
+      </div>
+    </aside>
+
+    <!-- 提示訊息 Toast -->
+    <div
+      id="toast"
+      class="fixed top-5 left-1/2 -translate-x-1/2 bg-[#2b2d42] text-white px-5 py-3 rounded-xl shadow-2xl font-bold text-sm z-[70] transition-all duration-300 opacity-0 pointer-events-none flex items-center gap-2"
+    >
+      <span id="toast-icon">⚠️</span>
+      <span id="toast-msg">提示訊息</span>
+    </div>
+
+    <!-- =========================================
+         新增：點餐特製 / 加價 / 扣減金額 Modal
+         ========================================= -->
+    <div
+      id="custom-modal"
+      class="fixed inset-0 bg-black/55 z-[60] hidden items-center justify-center p-4"
+    >
+      <div
+        class="bg-white rounded-2xl max-w-lg w-full max-h-[92vh] flex flex-col shadow-2xl overflow-hidden"
+      >
+        <!-- 標題列 -->
+        <div
+          class="px-5 py-4 bg-[#ff6b35] text-white flex justify-between items-center shrink-0"
+        >
+          <div>
+            <h3 class="text-lg font-black">🍳 餐點特製與金額調整</h3>
+            <div class="text-xs text-orange-100 mt-0.5">
+              品項：<strong id="custom-item-name">原味蛋餅</strong>（原價 $<span
+                id="custom-base-price"
+                >30</span
+              >）
+            </div>
+          </div>
+          <button
+            onclick="closeCustomModal()"
+            class="text-white/80 hover:text-white text-2xl leading-none cursor-pointer"
+          >
+            &times;
+          </button>
+        </div>
+
+        <!-- 內容區 -->
+        <div class="p-5 overflow-y-auto space-y-4">
+          <!-- 1. 常見客製化備註（不加料 / 口味調整） -->
+          <div>
+            <div class="text-xs font-bold text-slate-500 mb-2">
+              📝 常見特製選項（點擊切換）
+            </div>
+            <div class="flex flex-wrap gap-2" id="custom-note-chips">
+              <!-- 由 JS 動態生成 -->
+            </div>
+          </div>
+
+          <!-- 2. 加價 / 扣減金額快捷按鈕 -->
+          <div>
+            <div class="text-xs font-bold text-slate-500 mb-2">
+              💰 加價 / 扣減金額選項（點擊切換）
+            </div>
+            <div
+              class="grid grid-cols-2 sm:grid-cols-3 gap-2"
+              id="custom-price-chips"
+            >
+              <!-- 由 JS 動態生成 -->
+            </div>
+          </div>
+
+          <!-- 3. 自訂特製文字與手動加減價 -->
+          <div
+            class="bg-slate-50 p-3.5 rounded-xl border border-slate-200 space-y-3"
+          >
+            <div>
+              <label class="block text-xs font-bold text-slate-600 mb-1"
+                >自訂特製備註</label
+              >
+              <input
+                type="text"
+                id="custom-manual-note"
+                oninput="recalculateCustomModal()"
+                placeholder="例如：不要抹沙拉醬、小黃瓜加倍、切半..."
+                class="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm bg-white focus:outline-none focus:border-[#ff6b35]"
+              />
+            </div>
+            <div class="grid grid-cols-2 gap-3">
+              <div>
+                <label class="block text-xs font-bold text-slate-600 mb-1"
+                  >手動加價 / 扣減金額 ($)</label
+                >
+                <input
+                  type="number"
+                  id="custom-manual-adj"
+                  oninput="recalculateCustomModal()"
+                  placeholder="加價填 15，扣錢填 -10"
+                  class="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm bg-white font-bold focus:outline-none focus:border-[#ff6b35]"
+                />
+              </div>
+              <div>
+                <label class="block text-xs font-bold text-slate-600 mb-1"
+                  >快捷加減金額</label
+                >
+                <div class="flex gap-1.5">
+                  <button
+                    type="button"
+                    onclick="stepManualAdj(-5)"
+                    class="flex-1 py-2 bg-rose-100 hover:bg-rose-200 text-rose-700 font-black rounded-lg text-xs cursor-pointer"
+                  >
+                    -5
+                  </button>
+                  <button
+                    type="button"
+                    onclick="stepManualAdj(5)"
+                    class="flex-1 py-2 bg-emerald-100 hover:bg-emerald-200 text-emerald-700 font-black rounded-lg text-xs cursor-pointer"
+                  >
+                    +5
+                  </button>
+                  <button
+                    type="button"
+                    onclick="stepManualAdj(10)"
+                    class="flex-1 py-2 bg-emerald-100 hover:bg-emerald-200 text-emerald-700 font-black rounded-lg text-xs cursor-pointer"
+                  >
+                    +10
+                  </button>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <!-- 4. 即時試算預覽 -->
+          <div
+            class="bg-orange-50/80 border border-orange-200 rounded-xl p-3.5"
+          >
+            <div class="text-xs text-slate-600 mb-1">
+              特製內容：<strong id="custom-preview-desc" class="text-[#2b2d42]"
+                >無特製</strong
+              >
+            </div>
+            <div class="flex justify-between items-baseline">
+              <span class="text-xs font-bold text-slate-600">
+                單份調整後金額（差額：<strong id="custom-preview-diff"
+                  >$0</strong
+                >）
+              </span>
+              <span class="text-2xl font-black text-[#ff6b35]"
+                >$<span id="custom-preview-unit-price">30</span></span
+              >
+            </div>
+          </div>
+        </div>
+
+        <!-- 底部按鈕 -->
+        <div
+          class="p-4 bg-slate-50 border-t border-slate-200 flex gap-2.5 shrink-0"
+        >
+          <button
+            onclick="clearCustomizationsInModal()"
+            class="px-4 py-2.5 bg-white border border-slate-300 hover:bg-slate-100 text-slate-700 font-bold rounded-xl text-sm cursor-pointer"
+          >
+            清除特製
+          </button>
+          <button
+            onclick="closeCustomModal()"
+            class="flex-1 py-2.5 bg-slate-200 hover:bg-slate-300 text-slate-700 font-bold rounded-xl text-sm cursor-pointer"
+          >
+            取消
+          </button>
+          <button
+            onclick="saveCustomizations()"
+            class="flex-1 py-2.5 bg-[#2ec4b6] hover:bg-[#24a89c] text-white font-extrabold rounded-xl text-sm shadow-md cursor-pointer"
+          >
+            確認套用
+          </button>
+        </div>
+      </div>
+    </div>
+
+    <!-- 每日營業額結算 Modal（含類別統計與列印） -->
+    <div
+      id="reset-modal"
+      class="fixed inset-0 bg-black/50 z-50 hidden items-center justify-center p-4"
+    >
+      <div
+        class="bg-white rounded-2xl max-w-md w-full max-h-[90vh] flex flex-col shadow-2xl overflow-hidden"
+      >
+        <div
+          class="px-5 py-4 bg-[#2b2d42] text-white flex justify-between items-center shrink-0"
+        >
+          <div class="flex items-center gap-2.5">
+            <span class="text-xl">📊</span>
+            <h3 class="text-lg font-black">每日營業額結算</h3>
+          </div>
+          <button
+            onclick="closeResetModal()"
+            class="text-slate-300 hover:text-white text-2xl leading-none cursor-pointer"
+          >
+            &times;
+          </button>
+        </div>
+
+        <div class="p-5 overflow-y-auto space-y-4">
+          <div
+            class="bg-slate-50 p-3.5 rounded-xl border border-slate-200 flex justify-between items-center"
+          >
+            <div>
+              <div class="text-xs text-slate-500">有效單數</div>
+              <div class="font-bold text-[#2b2d42] text-base">
+                <span id="modal-orders">0</span> 單
+              </div>
+            </div>
+            <div class="text-right">
+              <div class="text-xs text-slate-500">今日總營業額</div>
+              <div class="font-black text-[#ff6b35] text-2xl">
+                $<span id="modal-revenue">0</span>
+              </div>
+            </div>
+          </div>
+
+          <div>
+            <div class="text-xs font-bold text-slate-500 mb-2">
+              📦 今日下單類別明細
+            </div>
+            <div
+              id="modal-category-summary"
+              class="bg-slate-50 rounded-xl border border-slate-200 divide-y divide-slate-200 text-sm"
+            ></div>
+          </div>
+
+          <p class="text-slate-500 text-xs leading-relaxed">
+            建議先按「列印今日結算單」留存紙本，再按「歸零今日營業額」開啟新的一天。
+          </p>
+        </div>
+
+        <div
+          class="p-4 bg-slate-50 border-t border-slate-200 space-y-2 shrink-0"
+        >
+          <div class="flex gap-2">
+            <button
+              onclick="printDailySettlement(false)"
+              class="flex-1 py-2.5 px-3 bg-sky-700 hover:bg-sky-800 text-white font-bold rounded-xl text-sm shadow-xs cursor-pointer"
+            >
+              🖨️ 列印今日結算單
+            </button>
+            <button
+              onclick="printDailySettlement(true)"
+              class="flex-1 py-2.5 px-3 bg-[#2ec4b6] hover:bg-[#24a89c] text-white font-extrabold rounded-xl text-sm shadow-xs cursor-pointer"
+            >
+              🖨️ 列印並歸零
+            </button>
+          </div>
+          <div class="flex gap-2">
+            <button
+              onclick="closeResetModal()"
+              class="flex-1 py-2 bg-slate-200 hover:bg-slate-300 text-slate-700 font-bold rounded-xl text-xs cursor-pointer"
+            >
+              取消
+            </button>
+            <button
+              onclick="confirmResetDailyStats()"
+              class="flex-1 py-2 bg-rose-500 hover:bg-rose-600 text-white font-bold rounded-xl text-xs cursor-pointer"
+            >
+              直接歸零（不列印）
+            </button>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- 菜單 / 食材進貨登錄 Modal -->
+    <div
+      id="stock-modal"
+      class="fixed inset-0 bg-black/50 z-50 hidden items-center justify-center p-4"
+    >
+      <div
+        class="bg-white rounded-2xl max-w-4xl w-full max-h-[92vh] flex flex-col shadow-2xl overflow-hidden"
+      >
+        <div
+          class="px-6 py-4 bg-sky-900 text-white flex justify-between items-center shrink-0"
+        >
+          <div class="flex items-center gap-2">
+            <span class="text-xl">❄️</span>
+            <h3 class="text-lg font-black">
+              菜單 / 食材登錄（日期時間・冷凍・冷藏）
+            </h3>
+          </div>
+          <button
+            onclick="closeStockModal()"
+            class="text-sky-200 hover:text-white text-2xl leading-none cursor-pointer"
+          >
+            &times;
+          </button>
+        </div>
+
+        <div class="p-4 bg-sky-50/70 border-b border-sky-100 shrink-0">
+          <div class="text-xs font-bold text-sky-900 mb-2">
+            📝 新增進貨 / 備料登錄
+          </div>
+          <div class="grid grid-cols-1 sm:grid-cols-12 gap-2.5">
+            <div class="sm:col-span-4">
+              <label class="block text-[11px] font-bold text-slate-500 mb-1"
+                >日期與時間</label
+              >
+              <input
+                type="datetime-local"
+                id="stock-datetime"
+                class="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm bg-white font-medium focus:outline-none focus:border-sky-600"
+              />
+            </div>
+
+            <div class="sm:col-span-4">
+              <label class="block text-[11px] font-bold text-slate-500 mb-1"
+                >品項名稱（可選菜單或自打）</label
+              >
+              <input
+                type="text"
+                id="stock-item-name"
+                list="stock-menu-suggestions"
+                placeholder="如：原味蛋餅皮 / 卡啦雞腿"
+                class="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm bg-white font-medium focus:outline-none focus:border-sky-600"
+              />
+              <datalist id="stock-menu-suggestions"></datalist>
+            </div>
+
+            <div class="sm:col-span-4">
+              <label class="block text-[11px] font-bold text-slate-500 mb-1"
+                >保存溫層</label
+              >
+              <div class="grid grid-cols-3 gap-1.5" id="storage-type-group">
+                <button
+                  type="button"
+                  onclick="selectStorageType('冷凍')"
+                  data-storage="冷凍"
+                  class="storage-btn py-2 px-2 rounded-lg border text-xs font-black cursor-pointer transition bg-blue-600 text-white border-blue-600"
+                >
+                  ❄️ 冷凍
+                </button>
+                <button
+                  type="button"
+                  onclick="selectStorageType('冷藏')"
+                  data-storage="冷藏"
+                  class="storage-btn py-2 px-2 rounded-lg border text-xs font-black cursor-pointer transition bg-white text-slate-700 border-slate-300 hover:bg-cyan-50"
+                >
+                  🧊 冷藏
+                </button>
+                <button
+                  type="button"
+                  onclick="selectStorageType('常溫')"
+                  data-storage="常溫"
+                  class="storage-btn py-2 px-2 rounded-lg border text-xs font-black cursor-pointer transition bg-white text-slate-700 border-slate-300 hover:bg-amber-50"
+                >
+                  🌡️ 常溫
+                </button>
+              </div>
+            </div>
+
+            <div class="sm:col-span-4">
+              <label class="block text-[11px] font-bold text-slate-500 mb-1"
+                >數量 / 單位</label
+              >
+              <input
+                type="text"
+                id="stock-qty"
+                placeholder="如：5 包、20 片、3 桶"
+                class="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm bg-white font-medium focus:outline-none focus:border-sky-600"
+              />
+            </div>
+
+            <div class="sm:col-span-6">
+              <label class="block text-[11px] font-bold text-slate-500 mb-1"
+                >備註 / 有效期限（選填）</label
+              >
+              <input
+                type="text"
+                id="stock-note"
+                placeholder="如：效期 2026/12/20、早班進貨"
+                class="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm bg-white font-medium focus:outline-none focus:border-sky-600"
+              />
+            </div>
+
+            <div class="sm:col-span-2 flex items-end">
+              <button
+                onclick="addStockRecord()"
+                class="w-full py-2 px-3 bg-sky-700 hover:bg-sky-800 text-white font-extrabold rounded-lg text-sm shadow-xs cursor-pointer transition"
+              >
+                ＋ 登錄
+              </button>
+            </div>
+          </div>
+        </div>
+
+        <div
+          class="px-4 py-2.5 bg-white border-b border-slate-200 flex flex-wrap justify-between items-center gap-2 shrink-0"
+        >
+          <div class="flex gap-1.5" id="stock-filter-tabs">
+            <button
+              onclick="setStockFilter('全部')"
+              class="stock-filter-btn px-3 py-1 rounded-lg text-xs font-bold bg-[#2b2d42] text-white cursor-pointer"
+            >
+              全部紀錄
+            </button>
+            <button
+              onclick="setStockFilter('冷凍')"
+              class="stock-filter-btn px-3 py-1 rounded-lg text-xs font-bold bg-slate-100 text-slate-700 hover:bg-blue-50 cursor-pointer"
+            >
+              ❄️ 冷凍
+            </button>
+            <button
+              onclick="setStockFilter('冷藏')"
+              class="stock-filter-btn px-3 py-1 rounded-lg text-xs font-bold bg-slate-100 text-slate-700 hover:bg-cyan-50 cursor-pointer"
+            >
+              🧊 冷藏
+            </button>
+            <button
+              onclick="setStockFilter('常溫')"
+              class="stock-filter-btn px-3 py-1 rounded-lg text-xs font-bold bg-slate-100 text-slate-700 hover:bg-amber-50 cursor-pointer"
+            >
+              🌡️ 常溫
+            </button>
+          </div>
+          <div class="text-xs text-slate-500 font-bold">
+            共 <span id="stock-total-count">0</span> 筆登錄
+          </div>
+        </div>
+
+        <div class="flex-1 overflow-y-auto p-4">
+          <table class="w-full text-left border-collapse">
+            <thead>
+              <tr class="border-b-2 border-slate-200 text-xs text-slate-500">
+                <th class="py-2 px-2">登錄日期時間</th>
+                <th class="py-2 px-2">溫層</th>
+                <th class="py-2 px-2">品項名稱</th>
+                <th class="py-2 px-2">數量</th>
+                <th class="py-2 px-2">備註 / 效期</th>
+                <th class="py-2 px-2 text-right">操作</th>
+              </tr>
+            </thead>
+            <tbody
+              id="stock-record-list"
+              class="divide-y divide-slate-100 text-sm"
+            ></tbody>
+          </table>
+        </div>
+
+        <div
+          class="px-6 py-3 bg-slate-50 border-t border-slate-200 flex justify-between items-center shrink-0"
+        >
+          <button
+            onclick="exportStockCSV()"
+            class="px-3.5 py-1.5 bg-white border border-slate-300 hover:bg-slate-100 text-slate-700 font-bold rounded-lg text-xs cursor-pointer"
+          >
+            📊 匯出登錄紀錄 (Excel CSV)
+          </button>
+          <button
+            onclick="closeStockModal()"
+            class="px-5 py-2 bg-[#2b2d42] text-white font-bold rounded-xl text-sm cursor-pointer"
+          >
+            關閉
+          </button>
+        </div>
+      </div>
+    </div>
+
+    <!-- 歷史訂單 / 改單重印 / 作廢調帳 Modal -->
+    <div
+      id="history-modal"
+      class="fixed inset-0 bg-black/50 z-50 hidden items-center justify-center p-4"
+    >
+      <div
+        class="bg-white rounded-2xl max-w-4xl w-full max-h-[90vh] flex flex-col shadow-2xl overflow-hidden"
+      >
+        <div
+          class="px-6 py-4 bg-[#2b2d42] text-white flex justify-between items-center shrink-0"
+        >
+          <div class="flex items-center gap-2">
+            <span class="text-xl">📜</span>
+            <h3 class="text-lg font-black">
+              今日歷史訂單（重印 / 修改更正 / 作廢調帳）
+            </h3>
+          </div>
+          <button
+            onclick="closeHistoryModal()"
+            class="text-slate-300 hover:text-white text-2xl leading-none cursor-pointer"
+          >
+            &times;
+          </button>
+        </div>
+
+        <div
+          class="flex-1 overflow-y-auto p-4 bg-slate-50 space-y-3"
+          id="history-order-list"
+        ></div>
+
+        <div
+          class="px-6 py-3 bg-white border-t border-slate-200 flex justify-between items-center shrink-0"
+        >
+          <div class="text-xs text-slate-500">
+            提示：修改訂單或作廢後，系統會自動重新計算今日總營業額。
+          </div>
+          <button
+            onclick="closeHistoryModal()"
+            class="px-5 py-2 bg-[#2b2d42] text-white font-bold rounded-xl text-sm cursor-pointer"
+          >
+            關閉
+          </button>
+        </div>
+      </div>
+    </div>
+
+    <!-- 編輯單一歷史訂單（改單重印）子視窗 -->
+    <div
+      id="edit-order-modal"
+      class="fixed inset-0 bg-black/60 z-[55] hidden items-center justify-center p-4"
+    >
+      <div
+        class="bg-white rounded-2xl max-w-lg w-full max-h-[88vh] flex flex-col shadow-2xl overflow-hidden"
+      >
+        <div
+          class="px-5 py-3.5 bg-[#ff6b35] text-white flex justify-between items-center shrink-0"
+        >
+          <h4 class="font-black text-base">
+            ✏️ 修改訂單 <span id="edit-order-title">#1</span>
+          </h4>
+          <button
+            onclick="closeEditOrderModal()"
+            class="text-white/80 hover:text-white text-2xl leading-none cursor-pointer"
+          >
+            &times;
+          </button>
+        </div>
+
+        <div
+          class="p-3 bg-orange-50 border-b border-orange-100 flex gap-2 shrink-0"
+        >
+          <select
+            id="edit-add-product-select"
+            class="flex-1 px-3 py-2 border border-slate-300 rounded-lg text-sm bg-white font-medium"
+          ></select>
+          <button
+            onclick="addItemToEditingOrder()"
+            class="px-4 py-2 bg-[#2b2d42] text-white font-bold rounded-lg text-sm cursor-pointer"
+          >
+            ＋ 加點
+          </button>
+        </div>
+
+        <div
+          class="flex-1 overflow-y-auto p-4 space-y-2"
+          id="edit-order-items-list"
+        ></div>
+
+        <div class="p-4 bg-slate-50 border-t border-slate-200 shrink-0">
+          <div class="flex justify-between text-xs text-slate-500 mb-1">
+            <span>原訂單金額：$<span id="edit-old-total">0</span></span>
+            <span
+              >營業額差額：<strong id="edit-diff-total" class="text-[#ff6b35]"
+                >$0</strong
+              ></span
+            >
+          </div>
+          <div class="flex justify-between items-center mb-3">
+            <span class="font-bold text-slate-700">修改後總計</span>
+            <span class="text-2xl font-black text-[#ff6b35]"
+              >$<span id="edit-new-total">0</span></span
+            >
+          </div>
+          <div class="flex gap-2">
+            <button
+              onclick="closeEditOrderModal()"
+              class="flex-1 py-2.5 bg-slate-200 hover:bg-slate-300 text-slate-700 font-bold rounded-xl text-sm cursor-pointer"
+            >
+              取消
+            </button>
+            <button
+              onclick="saveEditedOrder(false)"
+              class="flex-1 py-2.5 bg-[#2b2d42] hover:bg-slate-700 text-white font-bold rounded-xl text-sm cursor-pointer"
+            >
+              僅儲存調帳
+            </button>
+            <button
+              onclick="saveEditedOrder(true)"
+              class="flex-1 py-2.5 bg-[#2ec4b6] hover:bg-[#24a89c] text-white font-extrabold rounded-xl text-sm shadow-md cursor-pointer"
+            >
+              儲存並印更正單
+            </button>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- 後台菜單管理 Modal -->
+    <div
+      id="admin-modal"
+      class="fixed inset-0 bg-black/50 z-50 hidden items-center justify-center p-4"
+    >
+      <div
+        class="bg-white rounded-2xl max-w-3xl w-full max-h-[90vh] flex flex-col shadow-2xl overflow-hidden"
+      >
+        <div
+          class="px-6 py-4 bg-[#2b2d42] text-white flex justify-between items-center shrink-0"
+        >
+          <div class="flex items-center gap-2">
+            <span class="text-xl">⚙️</span>
+            <h3 class="text-lg font-black">後台菜單管理</h3>
+          </div>
+          <button
+            onclick="closeAdminModal()"
+            class="text-slate-300 hover:text-white text-2xl leading-none cursor-pointer"
+          >
+            &times;
+          </button>
+        </div>
+
+        <div class="p-4 bg-slate-50 border-b border-slate-200 shrink-0">
+          <div class="text-xs font-bold text-slate-500 mb-2">
+            ➕ 新增餐點品項
+          </div>
+          <div class="grid grid-cols-1 sm:grid-cols-12 gap-2">
+            <div class="sm:col-span-3">
+              <input
+                type="text"
+                id="new-item-category"
+                list="category-suggestions"
+                placeholder="分類 (如: 蛋餅類)"
+                class="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm bg-white focus:outline-none focus:border-[#ff6b35]"
+              />
+              <datalist id="category-suggestions"></datalist>
+            </div>
+            <div class="sm:col-span-5">
+              <input
+                type="text"
+                id="new-item-name"
+                placeholder="餐點名稱 (如: 玉米蛋餅)"
+                class="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm bg-white focus:outline-none focus:border-[#ff6b35]"
+              />
+            </div>
+            <div class="sm:col-span-2">
+              <input
+                type="number"
+                id="new-item-price"
+                placeholder="價格"
+                min="0"
+                class="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm bg-white focus:outline-none focus:border-[#ff6b35]"
+              />
+            </div>
+            <div class="sm:col-span-2">
+              <button
+                onclick="addNewMenuItem()"
+                class="w-full h-full py-2 bg-[#ff6b35] hover:bg-[#e85a26] text-white font-bold rounded-lg text-sm shadow-xs cursor-pointer"
+              >
+                新增
+              </button>
+            </div>
+          </div>
+        </div>
+
+        <div class="flex-1 overflow-y-auto p-4">
+          <table class="w-full text-left border-collapse">
+            <thead>
+              <tr class="border-b-2 border-slate-200 text-xs text-slate-500">
+                <th class="py-2 px-2">分類</th>
+                <th class="py-2 px-2">品項名稱</th>
+                <th class="py-2 px-2 w-28">價格 ($)</th>
+                <th class="py-2 px-2 text-right w-20">操作</th>
+              </tr>
+            </thead>
+            <tbody
+              id="admin-menu-list"
+              class="divide-y divide-slate-100 text-sm"
+            ></tbody>
+          </table>
+        </div>
+
+        <div
+          class="px-6 py-3 bg-slate-50 border-t border-slate-200 flex flex-wrap justify-between items-center gap-2 shrink-0"
+        >
+          <div class="flex gap-2">
+            <button
+              onclick="exportMenuBackup()"
+              class="px-3 py-1.5 bg-white border border-slate-300 hover:bg-slate-100 text-slate-700 font-bold rounded-lg text-xs cursor-pointer"
+            >
+              💾 匯出菜單備份
+            </button>
+            <label
+              class="px-3 py-1.5 bg-white border border-slate-300 hover:bg-slate-100 text-slate-700 font-bold rounded-lg text-xs cursor-pointer"
+            >
+              📂 匯入菜單還原
+              <input
+                type="file"
+                id="import-menu-file"
+                accept=".json"
+                onchange="importMenuBackup(event)"
+                class="hidden"
+              />
+            </label>
+            <button
+              onclick="resetDefaultMenu()"
+              class="px-3 py-1.5 bg-white border border-rose-200 hover:bg-rose-50 text-rose-600 font-bold rounded-lg text-xs cursor-pointer"
+            >
+              恢復預設菜單
+            </button>
+          </div>
+          <button
+            onclick="closeAdminModal()"
+            class="px-5 py-2 bg-[#2b2d42] text-white font-bold rounded-xl text-sm cursor-pointer"
+          >
+            完成並返回
+          </button>
+        </div>
+      </div>
+    </div>
+
+    <!-- 隱藏的感熱紙列印區塊 -->
+    <div id="receipt-print-area">
+      <div class="receipt-center">
+        <div id="p-tag-wrap" style="display: none">
+          <span class="receipt-tag" id="p-tag">更正單</span>
+        </div>
+        <div style="font-size: 16px; font-weight: bold; margin-bottom: 2px">
+          ☀️ 早安早午餐店
+        </div>
+        <div id="p-header-sub" style="font-size: 12px">
+          取餐單號：<strong style="font-size: 20px" id="p-order-num">#1</strong>
+        </div>
+        <div id="p-time" style="font-size: 10px; margin-top: 2px"></div>
+      </div>
+      <div class="receipt-line"></div>
+      <div id="p-items"></div>
+      <div class="receipt-line"></div>
+      <div class="receipt-row receipt-total">
+        <span id="p-total-label">總計金額：</span>
+        <span id="p-total">$0</span>
+      </div>
+      <div
+        class="receipt-center"
+        id="p-footer"
+        style="margin-top: 12px; font-size: 11px"
+      >
+        謝謝光臨，祝您有美好的一天！
+      </div>
+    </div>
+
+    <script src="pos.js"></script>
+  </body>
+</html>
