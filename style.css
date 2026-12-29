@@ -1,0 +1,188 @@
+:root {
+  --primary: #ff6b35;
+  --primary-dark: #e85a26;
+  --secondary: #0f766e;
+  --secondary-light: #2ec4b6;
+  --dark: #2b2d42;
+  --light: #f8f9fa;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+body {
+  font-family: "Noto Serif TC", "PingFang TC", "Microsoft JhengHei", sans-serif;
+  background-color: var(--light);
+  color: var(--dark);
+  user-select: none;
+  margin: 0;
+}
+
+input,
+textarea,
+select {
+  user-select: text;
+}
+
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+::-webkit-scrollbar-thumb {
+  background: #cbd5e1;
+  border-radius: 9999px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: #94a3b8;
+}
+
+/* 商品列條樣式（一條一條橫列） */
+.product-row {
+  transition:
+    background-color 0.12s ease,
+    border-color 0.12s ease,
+    transform 0.08s ease;
+}
+
+.product-row:hover {
+  background-color: #fff8f4;
+  border-color: rgba(255, 107, 53, 0.45);
+}
+
+.product-row:active {
+  transform: scale(0.995);
+  background-color: #fff1e9;
+}
+
+/* QR Code 顯示盒 */
+.qr-display-box {
+  background: #ffffff;
+  border: 2px solid #e2e8f0;
+  border-radius: 16px;
+  padding: 12px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 184px;
+  min-height: 184px;
+}
+
+.qr-display-box img,
+.qr-display-box canvas,
+.qr-display-box svg {
+  display: block;
+  margin: 0 auto;
+  max-width: 100%;
+  height: auto;
+}
+
+/* html5-qrcode 預覽區域 */
+#qr-reader {
+  width: 100% !important;
+  border: none !important;
+  border-radius: 12px;
+  overflow: hidden;
+}
+
+#qr-reader video {
+  border-radius: 12px;
+  object-fit: cover;
+}
+
+/* 感熱紙列印專用樣式 (排版) */
+#receipt-print-area {
+  display: none;
+}
+
+@media print {
+  body * {
+    visibility: hidden;
+  }
+
+  #receipt-print-area,
+  #receipt-print-area * {
+    visibility: visible;
+  }
+
+  #receipt-print-area {
+    display: block !important;
+    position: absolute;
+    left: 0;
+    top: 0;
+    width: 58mm; /* 若使用 80mm 感熱紙可改為 76mm */
+    font-family: "Courier New", "Noto Sans TC", monospace;
+    font-size: 11px;
+    color: #000;
+    background: #fff;
+    padding: 2mm;
+    line-height: 1.45;
+  }
+
+  .receipt-center {
+    text-align: center;
+  }
+
+  .receipt-line {
+    border-top: 1px dashed #000;
+    margin: 5px 0;
+  }
+
+  .receipt-row {
+    display: flex;
+    justify-content: space-between;
+    gap: 6px;
+    margin: 2px 0;
+  }
+
+  .receipt-sub {
+    font-size: 9.5px;
+    color: #222;
+    margin-left: 4px;
+    margin-bottom: 3px;
+  }
+
+  .receipt-total {
+    font-size: 15px;
+    font-weight: bold;
+    margin-top: 4px;
+  }
+
+  .receipt-pay-info {
+    font-size: 11px;
+    margin-top: 2px;
+  }
+
+  .receipt-tag {
+    display: inline-block;
+    border: 1.5px solid #000;
+    padding: 1px 6px;
+    font-weight: bold;
+    font-size: 12px;
+    margin-bottom: 4px;
+  }
+
+  .receipt-qr-wrap {
+    display: flex;
+    justify-content: center;
+    margin: 6px auto 2px;
+  }
+
+  .receipt-qr-wrap img,
+  .receipt-qr-wrap canvas,
+  .receipt-qr-wrap svg {
+    width: 110px !important;
+    height: 110px !important;
+  }
+
+  @page {
+    margin: 0;
+    size: 58mm auto;
+  }
+}
